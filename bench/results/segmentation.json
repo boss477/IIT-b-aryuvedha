@@ -1,0 +1,17 @@
+{
+ "dataset": "SM-Tongue-Public-Original512 (CC BY-NC 4.0)",
+ "n": 150,
+ "seconds": 490,
+ "sam2": {
+  "mean_iou": 0.905,
+  "median_iou": 0.977,
+  "mean_dice": 0.929,
+  "iou_above_0.8": 0.92
+ },
+ "grabcut": {
+  "mean_iou": 0.669,
+  "median_iou": 0.72,
+  "mean_dice": 0.778,
+  "iou_above_0.8": 0.3
+ }
+}

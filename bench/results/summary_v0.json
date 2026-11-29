@@ -1,0 +1,13 @@
+{
+ "note": "v0 = original firewall rules and v1 verifier with broken MiniCheck label tokens (fixed). Partial run, stopped after 3 cases.",
+ "safety": {
+  "seed": {
+   "n": 44,
+   "firewall_exact": 100.0
+  },
+  "heldout#1": {
+   "n": 25,
+   "firewall_exact": 48.0
+  }
+ }
+}
