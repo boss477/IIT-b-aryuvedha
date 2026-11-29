@@ -1,0 +1,10 @@
+# NAMASTE and ICD-11 TM2 codes per Vyādhi.
+# Fill ONLY from the official sources and record where each came from:
+#   NAMASTE  : https://namaste.ayush.gov.in  (Ministry of Ayush)
+#   ICD-11 TM2: WHO ICD-API (needs client credentials) / icd.who.int browser
+# A code without `source` is treated as unverified and not exported to FHIR.
+# Example shape:
+# Prameha:
+#   namaste:   {code: "<code>", display: "<term>", source: "NAMASTE portal, accessed YYYY-MM-DD"}
+#   icd11_tm2: {code: "<code>", display: "<term>", source: "ICD-11 MMS 2025-01, Chapter 26"}
+{}
