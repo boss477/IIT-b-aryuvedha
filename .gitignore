@@ -1,0 +1,23 @@
+# virtualenv and caches
+.venv/
+__pycache__/
+*.pyc
+*.log
+
+# downloaded at build time (see scripts/fetch_assets.sh, scripts/prepare_space.py)
+models/
+data/corpus/raw/
+data/corpus/verses.jsonl
+data/corpus/gloss.jsonl
+data/corpus/emb.npy
+data/corpus/emb_ids.json
+data/vision/*.parquet
+data/vision/samples/
+data/vision/smt/
+data/vision/*.tar.gz
+data/vision/feats.npz
+
+# local recording output
+demo/out/
+demo/mob*/
+space/stage/
