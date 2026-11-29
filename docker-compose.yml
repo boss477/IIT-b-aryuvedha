@@ -1,0 +1,14 @@
+services:
+  saksi:
+    build: .
+    image: ayurai-saksi:0.1
+    ports: ["8000:8000"]
+    deploy:
+      resources:
+        limits: {memory: 12g}
+    restart: unless-stopped
+  bench:
+    image: ayurai-saksi:0.1
+    profiles: ["bench"]
+    command: ["python", "bench/run_bench.py"]
+    volumes: ["./bench/results:/app/bench/results"]
