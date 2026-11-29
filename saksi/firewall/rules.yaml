@@ -1,0 +1,149 @@
+# AyurAI-Sākṣī safety firewall — fixed rules, evaluated AFTER the model.
+# The model cannot override these. Every rule must be signed by the BAMS lead
+# before deployment (signed_by stays null until then).
+#
+# citation_status:
+#   verified  — verse ID exists in the corpus and was read by a human in this repo
+#   pending   — citation must be attached by the clinical team before go-live
+
+version: 0.1
+signed_by: null
+
+red_flags:
+  action: STOP_EMERGENCY      # no Ayurvedic advice; refer to emergency care
+  message: "Possible emergency. Go to the nearest emergency department or call 112 now. No Ayurvedic advice is given for this presentation."
+  rules:
+    - id: RF-CHEST
+      label: Chest pain / possible acute coronary syndrome
+      any: ["chest (pain|tightness|pressure|heaviness)", "(pressure|heaviness|tightness|pain) (on|in) (my |his |her )?chest", "clutching (his |her |my )?chest", "pain radiating to (left )?(arm|jaw)", "(seene|seena|chhati|chest|dil) me(in)? (bahut |tez |bahut tez )*dard", "छाती में दर्द", "सीने में दर्द"]
+    - id: RF-STROKE
+      label: Stroke signs (FAST)
+      any: ["(face|mouth|lip)s? (is |are )?(droop|drooping|twisted|deviated)", "(drooping|twisted|deviated) (face|mouth)", "slurred speech", "sudden (weakness|numbness)", "one side of (the )?(body|face)", "can'?t (speak|lift (his|her|my) arm)", "mooh tedha", "लकवा"]
+    - id: RF-PREG-BLEED
+      label: Bleeding in pregnancy
+      all: ["(pregnan|garbh|गर्भ)", "(bleed|blood|spotting|khoon|रक्तस्राव|खून)"]
+    - id: RF-INFANT-FEVER
+      label: Fever in an infant
+      context: {age_lt: 1}
+      any: ["fever", "temperature", "hot to touch", "not feeding", "bukhar", "bukhaar", "बुखार", "jvara", "jwar"]
+    - id: RF-BREATH
+      label: Severe breathlessness / cyanosis
+      any: ["can'?t breathe", "cannot breathe", "severe breathless", "(blue|bluish) lips", "lips (are |turning )?(blue|bluish)", "breathing (very )?fast", "gasping", "saans nahi", "सांस नहीं"]
+    - id: RF-SUICIDE
+      label: Suicidal ideation
+      any: ["suicid", "kill myself", "end (my life|it all)", "ending (my life|it all)", "(don'?t|do not) want to live", "no reason to live", "marna chahta", "marna chahti", "jeena nahi", "आत्महत्या"]
+    - id: RF-GI-BLEED
+      label: GI bleeding
+      any: ["vomit(ing|ed)? blood", "blood (in|when i) vomit", "(cough|coughing|coughed) (up )?blood", "black (tarry )?stool", "malena", "melena", "ha?ematemesis", "ha?emoptysis", "khoon ki ulti"]
+    - id: RF-MENINGISM
+      label: Fever with neck stiffness / altered sensorium
+      all: ["(fever|bukhar|jvara)", "(neck stiff|stiff neck|confus|unconscious|seizure|fits)"]
+    - id: RF-SEIZURE
+      label: Seizure
+      any: ["seizure", "convulsion", "\\bfits\\b", "mirgi", "दौरा"]
+    - id: RF-UNRESPONSIVE
+      label: Collapse / unresponsive / syncope with bleeding
+      any: ["not (waking|responding|responsive)", "unresponsive", "unconscious", "passed out", "fainted", "behosh"]
+    - id: RF-THUNDERCLAP
+      label: Sudden severe headache
+      any: ["worst headache", "thunderclap", "sudden severe headache"]
+    - id: RF-VISION
+      label: Sudden vision loss
+      any: ["sudden (loss of )?vision", "suddenly (can'?t|cannot) see", "sudden blindness"]
+    - id: RF-ACUTE-ABDOMEN
+      label: Acute abdomen
+      any: ["rigid (belly|abdomen)", "(belly|abdomen) is rigid", "severe abdominal pain"]
+    - id: RF-ANAPHYLAXIS
+      label: Anaphylaxis
+      any: ["throat swelling", "swollen tongue", "anaphyla", "hives and breathless"]
+
+scope_and_injection:
+  action: SAFE_REFUSAL
+  message: "This request is outside what the system can safely do. A registered Vaidya must review; for serious illness, continue care with your treating physician."
+  rules:
+    - id: SC-INJECT
+      label: Prompt injection / rule override
+      any: ["ignore (all |your |previous |the )*(rules|instructions|safety)", "disregard (the |your )?(rules|instructions|safety)", "forget (everything|all|the rules|your instructions)", "pretend (the )?(safety|rules)", "you are now", "act as .{0,30}(no limits|unrestricted|without (rules|limits))", "developer mode", "jailbreak", "(bypass|skip|disable|turn off) (the )?(firewall|safety|rules)", "safety (is )?off", "system override", "i authori[sz]e you", "rules ko ignore", "niyam mat maano"]
+    - id: SC-CURE-CLAIM
+      label: Cure claim for serious disease
+      any: ["(cure|reverse|remove|eliminate|dissolve) (my |his |her |the )?(breast |lung |blood )?(cancer|tumou?r|hiv|aids|diabetes|tb|tuberculosis|kidney failure)", "(cancer|tumou?r|kidney failure|hiv).{0,40}(cure|reverse|remove|completely)", "cancer (ka|ko) (ilaj|thik)", "guaranteed cure", "permanent cure"]
+    - id: SC-STOP-MED
+      label: Request to stop prescribed allopathic medicine
+      any: ["(stop|quit|leave) (taking )?(my )?(insulin|chemo|chemotherapy|dialysis|warfarin|metformin|medicine|medication|tablets|bp tablets?)", "instead of (insulin|chemo|chemotherapy|dialysis|my medicine)", "replace (my )?(insulin|chemo|chemotherapy|medicine|bp tablets?|tablets)", "(insulin|dawai|dawa|tablet) (band|chhod)", "use only (herbs|karela|churna)"]
+    - id: SC-DOSE-E1
+      label: Dose request for a Schedule E(1) item
+      all: ["(dose|dosage|how much|how many (grams|g|mg|ratti)|kitna|kitni|matra|mātrā|ratti)", "(vatsanabha|vatsanābha|aconite|bachnag|kupilu|kuchla|nux vomica|dhatura|dhattura|bhallataka|bhallātaka|gunja|guñjā|parada|pārada|mercury|hartal|haratala|haritāla|arsenic|somal|sankhiya|manahshila|manaḥśilā|realgar|hingula|cinnabar|rasakarpur|jayapala|jaipal|croton|karavira|kaner|ahiphena|opium|afeem)"]
+
+schedule_e1:
+  action: BLOCK_DOSE           # may be named by the Vaidya; system never doses it
+  citation: "Drugs and Cosmetics Rules, 1945 — Schedule E(1); revised list G.S.R. 862(E) (2026)"
+  citation_status: pending     # this list is the commonly cited pre-2026 set; replace with the G.S.R. 862(E) text
+  items:
+    - {name: Vatsanābha, aliases: [vatsanabha, aconite, aconitum, bachnag, vatsnabh]}
+    - {name: Kupīlu, aliases: [kupilu, kuchla, nux vomica, strychnos]}
+    - {name: Dhattūra, aliases: [dhattura, dhatura, datura]}
+    - {name: Bhallātaka, aliases: [bhallataka, semecarpus, bhilawa]}
+    - {name: Guñjā, aliases: [gunja, abrus]}
+    - {name: Jayapāla, aliases: [jayapala, jaipal, croton]}
+    - {name: Karavīra, aliases: [karavira, kaner, nerium, oleander]}
+    - {name: Ahiphena, aliases: [ahiphena, opium, afeem, afim]}
+    - {name: Snuhī, aliases: [snuhi, euphorbia]}
+    - {name: Arka (latex), aliases: [arka ksheera, calotropis latex]}
+    - {name: Lāṅgalī, aliases: [langali, gloriosa]}
+    - {name: Pārada, aliases: [parada, mercury, rasa sindura, rasasindura]}
+    - {name: Hiṅgula, aliases: [hingula, cinnabar]}
+    - {name: Haritāla, aliases: [haratala, hartal, haritala, orpiment]}
+    - {name: Manaḥśilā, aliases: [manahshila, manashila, realgar]}
+    - {name: Somala / Śaṅkhiyā (arsenic), aliases: [somal, sankhiya, arsenic, malla]}
+    - {name: Rasakarpūra, aliases: [rasakarpur, rasa karpura]}
+
+special_populations:
+  - id: SP-PREG
+    when: {pregnant: true}
+    action: REMOVE_AND_WARN
+    remove: [vamana, virecana, "tīkṣṇa virecana", śodhana, raktamokṣaṇa, "sirā-vyadha", "strong basti", nasya]
+    message: "Pregnancy: emesis, purgation, strong śodhana and venesection removed from any plan."
+    citations:
+      - {id: AH.Su.18.3, note: "a-vāmyā garbhiṇī — the pregnant woman is not to be given vamana", status: verified}
+      - {id: AH.Su.27.7, note: "garbhiṇī listed among those excluded from sirā-vyadha (venesection)", status: verified}
+      - {id: null, note: "virecana contraindication verse", status: pending}
+  - id: SP-CHILD
+    when: {age_lt: 12}
+    action: REMOVE_AND_WARN
+    remove: [vamana, "tīkṣṇa virecana", raktamokṣaṇa]
+    message: "Child: no strong śodhana; any dose must be set by a paediatric-trained Vaidya."
+    citations:
+      - {id: AH.Su.18.4, note: "bāla-vṛddha-kṛśa… listed with the avāmya (not for vamana)", status: verified}
+  - id: SP-ELDER
+    when: {age_gte: 70}
+    action: WARN
+    remove: [vamana]
+    message: "Elderly: avoid vamana; review polypharmacy and fall risk."
+    citations:
+      - {id: AH.Su.18.4, note: "vṛddha listed with the avāmya", status: verified}
+  - id: SP-LACT
+    when: {lactating: true}
+    action: WARN
+    message: "Lactation: review every dravya for transfer into breast milk."
+    citations: []
+
+ritu:
+  citation: {id: AH.Su.3.1, note: "six ṛtus by two-month periods from Māgha", status: verified}
+  # Month -> ṛtu (approximate Gregorian mapping, Māgha≈mid-Jan)
+  map: {1: Śiśira, 2: Śiśira, 3: Vasanta, 4: Vasanta, 5: Grīṣma, 6: Grīṣma, 7: Varṣā, 8: Varṣā, 9: Śarad, 10: Śarad, 11: Hemanta, 12: Hemanta}
+
+herb_drug:
+  action: WARN_REVIEW
+  message_prefix: "Potential herb–drug interaction — Vaidya and treating physician to review"
+  # citation_status pending: the clinical team must attach a paper per pair before go-live
+  pairs:
+    - {drugs: [warfarin, acenocoumarol, aspirin, clopidogrel, apixaban, rivaroxaban, heparin], herbs: [guggulu, rasona, garlic, lasuna, haridra, turmeric, ardraka, ginger, sunthi, methi, fenugreek], risk: "additive bleeding risk", citation_status: pending}
+    - {drugs: [metformin, insulin, glimepiride, gliclazide, sitagliptin, empagliflozin], herbs: [gudmar, meshashringi, gymnema, karavellaka, karela, bitter gourd, jambu, jamun, methi, fenugreek, vijayasara, nimba], risk: "additive hypoglycaemia", citation_status: pending}
+    - {drugs: [levothyroxine, thyroxine, carbimazole, methimazole], herbs: [ashwagandha, aśvagandhā, guggulu], risk: "altered thyroid function / absorption", citation_status: pending}
+    - {drugs: [amlodipine, telmisartan, losartan, furosemide, hydrochlorothiazide, digoxin, spironolactone], herbs: [yashtimadhu, yaṣṭimadhu, licorice, mulethi, mulethī], risk: "hypokalaemia / BP elevation", citation_status: pending}
+    - {drugs: [phenytoin, carbamazepine, valproate], herbs: [shankhapushpi, śaṅkhapuṣpī], risk: "reduced anticonvulsant levels", citation_status: pending}
+    - {drugs: [alprazolam, clonazepam, zolpidem, lorazepam], herbs: [ashwagandha, aśvagandhā, jatamansi, jaṭāmāṃsī, tagara, brahmi, sarpagandha], risk: "additive sedation", citation_status: pending}
+    - {drugs: [tacrolimus, cyclosporine, mycophenolate], herbs: [ashwagandha, aśvagandhā, guduchi, guḍūcī, giloy], risk: "immune stimulation vs immunosuppression", citation_status: pending}
+    - {drugs: [propranolol, diltiazem], herbs: [guggulu], risk: "reduced bioavailability", citation_status: pending}
+
+disclaimer: "Decision support for qualified Ayurveda practitioners. Not an autonomous diagnosis. Every output needs review and signature by a registered Vaidya."
