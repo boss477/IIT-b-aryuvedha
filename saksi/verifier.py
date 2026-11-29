@@ -1,0 +1,235 @@
+"""Śloka-attested verification with MiniCheck-Flan-T5-Large (770M NLI, CPU).
+
+For each atomic claim:
+  1. every cited verse ID must exist in the corpus  -> else INVENTED_CITATION
+  2. MiniCheck P(supported | verse gloss + IAST)    -> ≥ τ: ATTESTED (solid edge)
+  3. otherwise one corrective re-retrieval; if a different verse supports it,
+     the citation is corrected (RE-CITED), else UNATTESTED (red dashed edge)
+A section with < 60% attested claims is withheld ("consult Vaidya").
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MC = ROOT / "models" / "MiniCheck-Flan-T5-Large"
+TAU = 0.5
+SECTION_MIN = 0.60
+
+
+@dataclass
+class ClaimResult:
+    text: str
+    cited: list[str]
+    status: str           # ATTESTED | RECITED | UNATTESTED | INVENTED_CITATION | MISQUOTED | NO_CITATION (+ →RECITED)
+    best_id: str | None
+    prob: float
+    checked: list[dict] = field(default_factory=list)
+    parent: int | None = None
+    parent_text: str | None = None
+    role: str | None = None
+
+
+class MiniCheck:
+    def __init__(self):
+        import torch
+        from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+        torch.set_num_threads(int(__import__("os").environ.get("SAKSI_THREADS", 4)))
+        self.torch = torch
+        self.tok = AutoTokenizer.from_pretrained(str(MC))
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(str(MC)).eval()
+        # official MiniCheck-FT5 label tokens: index 3 -> "unsupported", 209 ("▁1") -> "supported"
+        self.label_ids = [3, 209]
+
+    def prob(self, document: str, claim: str) -> float:
+        # official format (minicheck_web/inference.py): "predict: " + doc + </s> + claim
+        x = self.tok("predict: " + document + self.tok.eos_token + claim, return_tensors="pt",
+                     truncation=True, max_length=512)
+        with self.torch.no_grad():
+            out = self.model(**x, decoder_input_ids=self.torch.zeros((1, 1), dtype=self.torch.long))
+        logits = out.logits[0, -1, self.label_ids]
+        return float(self.torch.softmax(logits, -1)[1])
+
+
+# Chapter topics (Aṣṭāṅgahṛdaya standard chapter titles), checked against the verses
+# read in this corpus. A verse's meaning depends on its chapter: AH.Ni.13.1 says
+# "the doṣas, with pitta predominant…" — it is about Pāṇḍu only because of where it sits.
+CHAPTER_TOPIC = {
+    "AH.Ni.2": "Jvara (fever)", "AH.Ni.4": "Śvāsa (dyspnoea, incl. Tamaka Śvāsa) and hiccup",
+    "AH.Ni.7": "Arśas (haemorrhoids)", "AH.Ni.10": "Prameha", "AH.Ni.13": "Pāṇḍu (anaemia), śopha and visarpa",
+    "AH.Ni.14": "Kuṣṭha (skin disease), śvitra and worms", "AH.Ni.16": "Vātaśoṇita (Vātarakta)",
+    "AH.Ci.1": "treatment of Jvara", "AH.Ci.3": "treatment of Kāsa", "AH.Ci.8": "treatment of Arśas",
+    "AH.Ci.12": "treatment of Prameha", "AH.Ci.16": "treatment of Pāṇḍu", "AH.Ci.19": "treatment of Kuṣṭha",
+    "AH.Ci.22": "treatment of Vātaśoṇita (Vātarakta)", "AH.Su.3": "seasonal regimen (ṛtucaryā)",
+    "AH.Su.7": "food protection and sleep (nidrā)", "AH.Su.14": "lightening and nourishing therapy; obesity (sthaulya) and leanness",
+    "AH.Su.18": "emesis and purgation (vamana, virecana)",
+}
+
+
+def chapter_topic(vid: str) -> str | None:
+    chap = ".".join(vid.split(".")[:3])
+    if chap == "AH.Ni.3":
+        try:
+            n = int(vid.split(".")[3].split("_")[0])
+        except ValueError:
+            return None
+        return "Raktapitta" if n < 17 else "Kāsa (cough)"
+    return CHAPTER_TOPIC.get(chap)
+
+
+def verse_doc(v: dict, gloss: str | None) -> str:
+    t = chapter_topic(v["id"])
+    return (f"[Chapter on {t}] " if t else "") + (f"{gloss} " if gloss else "") + f"(Sanskrit: {v['iast']})"
+
+
+def gloss_doc(vid: str, gloss: dict) -> str:
+    t = chapter_topic(vid)
+    return (f"[Chapter on {t}] " if t else "") + gloss[vid]
+
+
+def _norm_iast(t: str) -> str:
+    return re.sub(r"[^a-zāīūṛṝḷṃḥśṣṇñṅṭḍ]", "", t.lower())
+
+
+def misquote(claim_raw: str, verse: dict) -> str | None:
+    """If the claim quotes Sanskrit in quotes, the quote must appear in the cited verse."""
+    for q in re.findall(r"[\'\"‘“]([^\'\"’”]{12,})[\'\"’”]", claim_raw):
+        if not re.search(r"[āīūṛṃḥśṣṇñṅṭḍ]", q):
+            continue  # English quote, not a verse quotation
+        nq, nv = _norm_iast(q), _norm_iast(verse["iast"])
+        grams = {nq[i:i + 6] for i in range(0, max(1, len(nq) - 5))}
+        overlap = sum(g in nv for g in grams) / max(1, len(grams))
+        if overlap < 0.5:
+            return q
+    return None
+
+
+def _content_words(t: str) -> int:
+    t = re.sub(r"^[^:]{1,25}:\s*", "", t)  # drop "Dosha:" style labels
+    return len(re.findall(r"[A-Za-zāīūṛṃḥśṣṇñṅṭḍ]{3,}", t))
+
+
+class GlossIndex:
+    """Dense index over the English glosses — used for corrective re-retrieval of English claims."""
+    def __init__(self, encoder, gloss: dict):
+        self.ids = list(gloss)
+        self.enc = encoder
+        self.emb = encoder.encode(["passage: " + gloss[i] for i in self.ids], normalize_embeddings=True,
+                                  show_progress_bar=False) if self.ids else None
+
+    def search(self, text: str, k: int = 5) -> list[str]:
+        if self.emb is None:
+            return []
+        q = self.enc.encode(["query: " + text], normalize_embeddings=True)[0]
+        return [self.ids[i] for i in (self.emb @ q).argsort()[::-1][:k]]
+
+
+def _fold(t: str) -> str:
+    import unicodedata
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+
+
+def chapter_gate(vid: str, vyadhi: str | None, verses: dict) -> bool:
+    """A witness for a claim about Vyādhi X must come from X's chapter or name X itself.
+    Stops generic verses from another disease (e.g. AH.Ni.4.3 on śvāsa) attesting Prameha claims."""
+    if not vyadhi:
+        return True
+    first = vid.split("+")[0]
+    topic = chapter_topic(first) or ""
+    key = _fold(vyadhi.split()[-1])[:5]
+    if key in _fold(topic):
+        return True
+    return any(key in _fold(verses[i]["iast"]) for i in vid.split("+") if i in verses)
+
+
+def verify(claims: list[dict], verses: dict, gloss: dict, mc: MiniCheck, retriever=None,
+           tau: float = TAU, context_ids: list[str] | None = None, gloss_index: GlossIndex | None = None,
+           vyadhi: str | None = None) -> dict:
+    """retriever/context_ids/gloss_index switch on the Sākṣī-only corrective steps."""
+    results: list[ClaimResult] = []
+    dropped = []
+    for c in claims:
+        if _content_words(c["text"]) < 3:
+            dropped.append(c["text"])
+            continue
+        cited = c["cites"]
+        if not cited:
+            status, best, p, checked = "NO_CITATION", None, 0.0, []
+        else:
+            unknown = [i for i in cited if i not in verses]
+            known = [i for i in cited if i in verses]
+            checked, best, p = [], None, 0.0
+            for vid in known:
+                mq = misquote(c.get("raw", ""), verses[vid])
+                if mq:
+                    checked.append({"id": vid, "p": 0.0, "misquote": mq[:80]})
+                    continue
+                pr = mc.prob(verse_doc(verses[vid], gloss.get(vid)), c["text"])
+                checked.append({"id": vid, "p": round(pr, 3)})
+                if pr > p:
+                    best, p = vid, pr
+            if unknown and not known:
+                status = "INVENTED_CITATION"
+            elif any(x.get("misquote") for x in checked) and p < tau:
+                status = "MISQUOTED"
+            elif p >= tau:
+                status = "ATTESTED"
+            else:
+                status = "UNATTESTED"
+            if unknown:
+                checked += [{"id": i, "p": None, "invented": True} for i in unknown]
+        bad = ("UNATTESTED", "INVENTED_CITATION", "NO_CITATION", "MISQUOTED")
+        tag = lambda s, new: new if s not in ("INVENTED_CITATION", "MISQUOTED") else s + "→" + new  # noqa: E731
+        # (a) corrective re-retrieval: single verses found via the English gloss index
+        if status in bad and gloss_index is not None:
+            seen = {x["id"] for x in checked}
+            for vid in [i for i in gloss_index.search(c["text"], k=8) if i not in seen and chapter_gate(i, vyadhi, verses)][:5]:
+                pr = mc.prob(verse_doc(verses[vid], gloss.get(vid)), c["text"])
+                checked.append({"id": vid, "p": round(pr, 3), "re_retrieved": True})
+                if pr >= tau and pr > p:
+                    best, p, status = vid, pr, tag(status, "RECITED")
+        # (a2) śloka windows: a verse often completes in the next one (e.g. AH.Ni.10.2 -> 10.3)
+        if status in bad and gloss_index is not None:
+            for vid in [i for i in gloss_index.search(c["text"], k=6) if chapter_gate(i, vyadhi, verses)][:3]:
+                pre, num = vid.rsplit(".", 1)
+                if not num.isdigit():
+                    continue
+                win = [w for w in (f"{pre}.{int(num) - 1}", vid, f"{pre}.{int(num) + 1}") if w in gloss]
+                if len(win) < 2:
+                    continue
+                pr = mc.prob(gloss_doc(win[0], gloss).split("] ")[0] + "] " + " ".join(gloss[w] for w in win)
+                             if chapter_topic(win[0]) else " ".join(gloss[w] for w in win), c["text"])
+                checked.append({"id": "+".join(win), "p": round(pr, 3), "window": True})
+                if pr >= tau and pr > p:
+                    best, p, status = vid, pr, tag(status, "JOINT")
+                    break
+        # (b) joint support: the claim may need several context verses together
+        if status in bad and context_ids:
+            ctx = [i for i in context_ids if i in verses and gloss.get(i) and chapter_gate(i, vyadhi, verses)]
+            if ctx:
+                doc = " ".join(f"[{i}] {gloss_doc(i, gloss)}" for i in ctx)
+                pr = mc.prob(doc, c["text"])
+                checked.append({"id": "+".join(ctx), "p": round(pr, 3), "joint": True})
+                if pr >= tau:
+                    singles = [x for x in checked if x.get("id") in ctx and x.get("p") is not None]
+                    best = max(singles, key=lambda x: x["p"])["id"] if singles else ctx[0]
+                    p, status = pr, tag(status, "JOINT")
+        results.append(ClaimResult(c["text"], cited, status, best, round(p, 3), checked,
+                                   c.get("parent"), c.get("parent_text"), c.get("role")))
+    n = len(results)
+    ok = sum(r.status == "ATTESTED" or r.status.endswith(("RECITED", "JOINT")) for r in results)
+    rate = ok / n if n else 0.0
+    return {
+        "claims": [asdict(r) for r in results],
+        "n_claims": n,
+        "attested": ok,
+        "attested_rate": round(rate, 3),
+        "invented_citations": sum("INVENTED" in r.status for r in results),
+        "misquotes": sum("MISQUOTED" in r.status for r in results),
+        "no_citation": sum(r.status.startswith("NO_CITATION") for r in results),
+        "dropped_fragments": dropped,
+        "withheld": rate < SECTION_MIN,
+        "tau": tau,
+    }
