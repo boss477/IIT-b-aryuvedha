@@ -19,7 +19,7 @@ Sākṣī takes a patient complaint in English, Hindi, or Hinglish; retrieves re
 flowchart LR
     P["Patient complaint<br/>English · Hindi · Hinglish"] --> F["Fixed safety rules"]
     F -->|red flag| H["Halt and escalate"]
-    F -->|continue| K
+    F -->|continue| K["Symptom extraction<br/>and candidate ranking"]
     K --> R["Hybrid verse retrieval<br/>BM25 + E5 + BGE"]
     C[("Classical corpus<br/>9,031 local passages")] --> R
     R --> A["AyurParam 2.9B<br/>context-grounded draft"]
