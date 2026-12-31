@@ -3,10 +3,13 @@
 **Evidence-aware Ayurvedic clinical decision support for registered Vaidyas.**
 Built for the IIT Bombay AyushTech Innovate hackathon by Team Patanjali.
 
+**Model bundle (Hugging Face):** https://huggingface.co/bosss1212/ayurai-saksi — the 7-model bundle (~8.5 GB): AyurParam 2.9B, MiniCheck, e5-small, bge-reranker, SAM 2.1, VisionPsy2-850M and the tongue colour classifier.
+
 Sākṣī takes a patient complaint in English, Hindi, or Hinglish; retrieves relevant classical passages; drafts a structured explanation; checks each claim against its cited source; applies fixed safety rules; and leaves the decision and signature with the clinician. The demo uses **synthetic patients only**. It is not an autonomous diagnosis or a treatment system.
 
 | Explore | |
 |---|---|
+| [Model bundle on Hugging Face](https://huggingface.co/bosss1212/ayurai-saksi) | The 7-model bundle the app loads (~8.5 GB) |
 | [Clinical workspace](web/index.html) | Intake, tongue observations, Prakṛti, voice features, review, and results |
 | [Project story](web/landing.html) | Hackathon problem, approach, and presentation site |
 | [Synthetic cases](data/demo_cases.json) | 15 vignettes with one BAMS clinician's reviewed labels |
@@ -68,7 +71,7 @@ The draft FHIR R4 bundle is an export. The learner checker and adverse-reaction 
 
 ## Run locally
 
-Model weights and the GRETIL corpus are **not in GitHub**. The corpus has non-commercial licence restrictions; read [LICENCES.md](LICENCES.md) before any broader use.
+Model weights and the GRETIL corpus are **not in GitHub** — the weights are on Hugging Face at https://huggingface.co/bosss1212/ayurai-saksi. The corpus has non-commercial licence restrictions; read [LICENCES.md](LICENCES.md) before any broader use.
 
 ### Linux or macOS
 
